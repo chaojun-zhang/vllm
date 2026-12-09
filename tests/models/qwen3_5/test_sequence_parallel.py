@@ -11,6 +11,25 @@ from vllm.platforms import current_platform
 MODEL_ID = "vllm/Qwen3.5-0.8B-text-only"
 
 
+def _count_fused_all_gathers(model) -> None:
+    """Count this worker's fused AG+GEMM calls from here on."""
+    from vllm.models.qwen3_5.xpu.ops.ag_gemm import BF16AgGemm
+
+    should_run = BF16AgGemm.should_run
+    model.fused_all_gathers = 0
+
+    def counted(self, x, linear):
+        fused = should_run(self, x, linear)
+        model.fused_all_gathers += fused
+        return fused
+
+    BF16AgGemm.should_run = counted  # type: ignore[method-assign]
+
+
+def _fused_all_gathers(model) -> int:
+    return model.fused_all_gathers
+
+
 @pytest.mark.skipif(
     not current_platform.is_xpu(), reason="Dense Qwen3.5 SP is XPU-only."
 )
