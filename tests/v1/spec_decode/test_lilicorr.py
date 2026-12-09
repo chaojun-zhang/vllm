@@ -608,6 +608,10 @@ def test_checkpoint_rejects_wrong_heads_and_allows_partial_buckets(
     if convolution:
         layer.attention_conv = nn.Linear(2, 2, bias=False)
     wrapper.model.layers = nn.ModuleList([layer])
+    # Head weights are torch.empty: zero them so assert_close never sees NaN.
+    with torch.no_grad():
+        for param in wrapper.model.parameters():
+            param.zero_()
     if quantized:
         from vllm.config.quantization import QuantSpec
         from vllm.model_executor.layers.quantization.modelopt import (
