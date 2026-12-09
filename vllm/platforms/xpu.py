@@ -324,7 +324,7 @@ class XPUPlatformBase(Platform):
         dtype: torch.dtype,
         backend: "AttentionBackendEnum | None" = None,
     ) -> "AttentionBackendEnum":
-        if dtype == torch.float32:
+        if dtype == torch.float32 and backend != AttentionBackendEnum.TORCH_SDPA:
             logger.warning_once(
                 "Flash Attention on XPU does not support float32 dtype. "
                 "Falling back to Triton Attention backend for vit attention."
