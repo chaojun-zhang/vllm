@@ -82,9 +82,14 @@ class _FusedLayers:
     def __init__(self, views: list[_LayerView], columns: list[int]) -> None:
         self.views = views
         self.aligned = all(view.pieces.data_ptr() % 16 == 0 for view in views)
+        # XPU device pointers can exceed 2**63; reinterpret them as signed int64.
         self.layers = torch.tensor(
             [
-                [view.pieces.data_ptr(), view.first_slice, column]
+                [
+                    (view.pieces.data_ptr() + 2**63) % 2**64 - 2**63,
+                    view.first_slice,
+                    column,
+                ]
                 for view, column in zip(views, columns)
             ],
             dtype=torch.int64,
