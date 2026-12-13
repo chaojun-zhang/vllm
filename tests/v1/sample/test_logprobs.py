@@ -1871,6 +1871,9 @@ def test_multimodal_oov_prompt_logprobs(vllm_runner, llava_oov_model_path: str) 
         enable_prefix_caching=False,
         enforce_eager=True,
         kv_cache_memory_bytes=16 << 20,
+        # Module-scoped vllm_model keeps GPU memory resident; the default 0.9
+        # utilization makes the memory-settle wait fail on small XPUs.
+        gpu_memory_utilization=0.1,
     ) as model:
         params = SamplingParams(temperature=0, max_tokens=2)
         baseline = model.llm.generate(prompt, params, use_tqdm=False)[0]
