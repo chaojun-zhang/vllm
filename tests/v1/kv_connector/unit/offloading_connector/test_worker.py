@@ -1198,7 +1198,10 @@ def test_preemption_non_writer_acks_in_handle_preemptions():
     assert wmeta is not None and wmeta.completed_jobs == {80: 1}
 
 
-@pytest.mark.skipif(not current_platform.is_cuda(), reason="Requires CUDA")
+@pytest.mark.skipif(
+    not (current_platform.is_cuda() or current_platform.is_xpu()),
+    reason="Requires CUDA or XPU",
+)
 def test_preemption_store_runs_async_and_fences_on_later_reuse():
     """Flushed urgent stores fence compute before overwrite, and background
     preemption stores submitted in handle_preemptions() preserve source bytes
@@ -1254,7 +1257,10 @@ def test_preemption_store_runs_async_and_fences_on_later_reuse():
         worker.shutdown()
 
 
-@pytest.mark.skipif(not current_platform.is_cuda(), reason="Requires CUDA")
+@pytest.mark.skipif(
+    not (current_platform.is_cuda() or current_platform.is_xpu()),
+    reason="Requires CUDA or XPU",
+)
 def test_reset_flushed_store_is_not_overwritten_by_stale_deferred_store():
     """A pre-reset deferred store must not overwrite a post-reset flushed store
     that reuses the same CPU chunk."""
@@ -1297,7 +1303,10 @@ def test_reset_flushed_store_is_not_overwritten_by_stale_deferred_store():
         worker.shutdown()
 
 
-@pytest.mark.skipif(not current_platform.is_cuda(), reason="Requires CUDA")
+@pytest.mark.skipif(
+    not (current_platform.is_cuda() or current_platform.is_xpu()),
+    reason="Requires CUDA or XPU",
+)
 def test_make_compute_wait_orders_the_compute_stream_after_a_flushed_copy():
     """A fresh store makes compute wait without blocking the host."""
     from vllm.v1.kv_offload.cpu.common import CPULoadStoreSpec
@@ -1391,3 +1400,29 @@ def test_register_mamba_cache_block_stride_exceeds_page():
         canonical_tensor.tensor[3] = 1
     assert (cache[3] != 0).all()
     assert not cache[:3].any() and not cache[4:].any()
+
+    from vllm.v1.kv_offload.cpu.common import CPULoadStoreSpec
+    from vllm.v1.kv_offload.pointer_utils import resolve_device_pointers
+
+    cpu_worker = _cpu_worker(worker)
+    worker.worker = cpu_worker
+    try:
+        store = _store_metadata(
+            1,
+            src_block_id=3,
+            dst_spec=CPULoadStoreSpec([0]),
+            jobs_to_flush={1},
+        )
+        worker.handle_preemptions(store)
+        cache[3].zero_()
+
+        load_ptrs = resolve_device_pointers(
+            GPULoadStoreSpec([3], group_sizes=(1,), block_indices=(0,)),
+            worker._kv_caches,
+        )
+        assert cpu_worker.submit_load(2, CPULoadStoreSpec([0]), load_ptrs)
+        cpu_worker.wait({2})
+        assert (cache[3] != 0).all()
+        assert not cache[:3].any() and not cache[4:].any()
+    finally:
+        cpu_worker.shutdown()
