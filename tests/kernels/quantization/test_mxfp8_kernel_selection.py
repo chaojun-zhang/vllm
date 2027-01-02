@@ -162,54 +162,38 @@ def test_init_mxfp8_linear_kernel(capability, weight_shape, expected_kernel_cls)
     assert kernel.config == Mxfp8LinearLayerConfig(weight_shape=weight_shape)
 
 
-def test_init_mxfp8_bmm_linear_kernel_xpu():
+@pytest.mark.parametrize(
+    ("platform_enum", "is_xpu", "is_cuda", "expected_kernel_cls"),
+    [
+        (PlatformEnum.XPU, True, False, XPUMxFp8LinearKernel),
+        (PlatformEnum.CUDA, False, True, DeepGemmMxfp8BmmLinearKernel),
+    ],
+)
+def test_init_mxfp8_bmm_linear_kernel(
+    platform_enum, is_xpu, is_cuda, expected_kernel_cls
+):
     with (
         patch("vllm.model_executor.kernels.linear.current_platform") as platform,
         patch.object(
-            XPUMxFp8LinearKernel,
+            expected_kernel_cls,
             "is_supported",
             return_value=(True, None),
         ),
         patch.object(
-            XPUMxFp8LinearKernel,
+            expected_kernel_cls,
             "can_implement",
             return_value=(True, None),
         ),
     ):
-        platform._enum = PlatformEnum.XPU
-        platform.is_xpu.return_value = True
-        platform.is_cuda.return_value = False
+        platform._enum = platform_enum
+        platform.is_xpu.return_value = is_xpu
+        platform.is_cuda.return_value = is_cuda
         kernel = init_mxfp8_linear_kernel(
             weight_shape=_SUPPORTED_SHAPE,
             bmm_batch_size=8,
         )
 
-    assert isinstance(kernel, XPUMxFp8LinearKernel)
-
-
-def test_init_mxfp8_bmm_linear_kernel_cuda_unchanged():
-    with (
-        patch("vllm.model_executor.kernels.linear.current_platform") as platform,
-        patch.object(
-            DeepGemmMxfp8BmmLinearKernel,
-            "is_supported",
-            return_value=(True, None),
-        ),
-        patch.object(
-            DeepGemmMxfp8BmmLinearKernel,
-            "can_implement",
-            return_value=(True, None),
-        ),
-    ):
-        platform._enum = PlatformEnum.CUDA
-        platform.is_xpu.return_value = False
-        platform.is_cuda.return_value = True
-        kernel = init_mxfp8_linear_kernel(
-            weight_shape=_SUPPORTED_SHAPE,
-            bmm_batch_size=8,
-        )
-
-    assert isinstance(kernel, DeepGemmMxfp8BmmLinearKernel)
+    assert isinstance(kernel, expected_kernel_cls)
 
 
 @pytest.mark.parametrize(

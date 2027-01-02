@@ -531,6 +531,14 @@ _POSSIBLE_MXFP8_KERNELS: dict[PlatformEnum, list[type[Mxfp8LinearKernel]]] = {
     ],
 }
 
+_POSSIBLE_MXFP8_BMM_KERNELS: dict[PlatformEnum, list[type[Mxfp8LinearKernel]]] = {
+    PlatformEnum.CUDA: [
+        DeepGemmMxfp8BmmLinearKernel,
+        EmulationMxfp8LinearKernel,
+    ],
+    PlatformEnum.XPU: [XPUMxFp8LinearKernel],
+}
+
 _POSSIBLE_NVFP4_KERNELS: dict[PlatformEnum, list[type[NvFp4LinearKernel]]] = {
     PlatformEnum.CUDA: [
         FlashInferCuteDslNvFp4LinearKernel,
@@ -957,16 +965,12 @@ def init_mxfp8_linear_kernel(
 
     platform = current_platform._enum
     possible: list[type[Mxfp8LinearKernel]]
-    if bmm_batch_size is not None and current_platform.is_xpu():
-        possible = [XPUMxFp8LinearKernel]
-    elif bmm_batch_size is not None:
-        possible = (
-            [DeepGemmMxfp8BmmLinearKernel, EmulationMxfp8LinearKernel]
-            if current_platform.is_cuda()
-            else []
-        )
-    else:
-        possible = list(_POSSIBLE_MXFP8_KERNELS.get(platform, []))
+    kernel_map = (
+        _POSSIBLE_MXFP8_BMM_KERNELS
+        if bmm_batch_size is not None
+        else _POSSIBLE_MXFP8_KERNELS
+    )
+    possible = list(kernel_map.get(platform, []))
 
     if (
         envs.VLLM_BATCH_INVARIANT
